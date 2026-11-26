@@ -1,0 +1,3 @@
+"model","contrast","method","estimate","se","lower","upper","p_value","exp_estimate","exp_lower","exp_upper","n"
+"job_age_interaction","Change in difference of gaps per 10 years of age","OLS t interval",-0.0100585958677283,0.0266461961863644,-0.0623054512560367,0.0421882595205801,0.705838579146762,0.989991822619688,0.939595842224085,1.04309083204746,3000
+"job_age_interaction","Change in difference of gaps per 10 years of age","HC3 normal approximation",-0.0100585958677283,0.0278088083032397,-0.0645628585950565,0.0444456668595999,0.717572198372234,0.989991822619688,0.937477183911251,1.04544817268495,3000

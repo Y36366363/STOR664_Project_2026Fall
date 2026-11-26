@@ -47,6 +47,7 @@ specs <- list(
   age_year = logwage ~ education + a + I(a^2) + factor(year),
   job_additive = logwage ~ education + a + I(a^2) + factor(year) + jobclass,
   job_interaction = logwage ~ education * jobclass + a + I(a^2) + factor(year),
+  job_age_interaction = logwage ~ education * jobclass * a + I(a^2) + factor(year),
   age_linear_interaction = logwage ~ education * a + I(a^2) + factor(year),
   age_quadratic_interaction = logwage ~ education * (a + I(a^2)) + factor(year),
   extra_covariates_illustration = logwage ~ education + a + I(a^2) + factor(year) + jobclass + race + maritl + health + health_ins
@@ -106,6 +107,58 @@ age_contrasts <- do.call(rbind,lapply(c(30,40,50,60),function(age){
 }))
 write_table(age_contrasts,'alternative_age_question_contrasts')
 
+# Use four design rows at the same age and calendar year for each contrast.
+# The calendar-year terms cancel because they are shared by the four profiles.
+focal_ages <- c(30, 40, 50, 60)
+focal_year <- 2006L
+focal_educations <- c('2. HS Grad', '4. College Grad')
+focal_jobclasses <- c('1. Industrial', '2. Information')
+age_model <- models$job_age_interaction
+focal_profiles <- expand.grid(
+  education = focal_educations,
+  jobclass = focal_jobclasses,
+  stringsAsFactors = FALSE
+)
+focal_weights <- rbind(
+  'Industrial college minus high school' = c(-1, 1, 0, 0),
+  'Information college minus high school' = c(0, 0, -1, 1),
+  'Difference of gaps Information minus Industrial' = c(1, -1, -1, 1)
+)
+age_contrast_weights <- function(age, year) {
+  profiles <- transform(focal_profiles, a = age - 40, year = year)
+  X <- model.matrix(delete.response(terms(age_model)), profiles,
+                    contrasts.arg = age_model$contrasts, xlev = age_model$xlevels)
+  focal_weights %*% X
+}
+
+job_age_contrasts <- do.call(rbind, lapply(focal_ages, function(age) {
+  weights <- age_contrast_weights(age, focal_year)
+  results <- do.call(rbind, lapply(rownames(weights), function(label) {
+    contrast(age_model, weights[label, ], label, 'job_age_interaction')
+  }))
+  data.frame(age = age, calendar_year = focal_year, n = nobs(age_model), results)
+}))
+write_table(job_age_contrasts, 'education_jobclass_age_contrasts')
+
+# Counts at the exact ages, pooled across calendar years, describe data support.
+age_support <- as.data.frame(with(d, table(age, education, jobclass)))
+names(age_support)[4] <- 'n'
+age_support <- subset(age_support, age %in% focal_ages &
+                      education %in% focal_educations &
+                      jobclass %in% focal_jobclasses)
+write_table(age_support, 'focal_age_support')
+
+# A single slope contrast summarizes whether the difference of gaps varies with age.
+gap_of_gaps <- 'Difference of gaps Information minus Industrial'
+per_decade <- (age_contrast_weights(50, focal_year) -
+               age_contrast_weights(40, focal_year))[gap_of_gaps, ]
+age_trend <- contrast(age_model, per_decade,
+                      'Change in difference of gaps per 10 years of age',
+                      'job_age_interaction')
+age_trend$n <- nobs(age_model)
+write_table(age_trend, 'education_jobclass_age_trend')
+
+
 # Descriptive diagnostics; HC3 addresses unequal variance, not confounding or survey dependence.
 diagnostic <- data.frame(model=names(sensitivity_models), n=vapply(sensitivity_models,nobs,1L), max_Cook=vapply(sensitivity_models,function(x)max(cooks.distance(x)),0), max_leverage=vapply(sensitivity_models,function(x)max(hatvalues(x)),0))
 write_table(diagnostic,'diagnostic_summary')
@@ -127,11 +180,36 @@ fig_caption <- paste('Cell sizes in education order: Industrial 190, 636, 342, 2
 p_box <- ggplot(plot_d,aes(education_display,logwage,fill=job_display)) + geom_boxplot(width=.6,outlier.alpha=.18,outlier.size=.6,linewidth=.35) + facet_wrap(~job_display,nrow=1) + scale_fill_manual(values=c('#D5E3EC','#CDE6E1'),guide='none') + labs(x='Educational attainment',y='Log wage') + theme_minimal(base_size=10.5) + theme(panel.grid.major.x=element_blank(),strip.text=element_text(face='bold'))
 ggsave(file.path(figdir,'logwage_by_education_jobclass.png'),p_box,width=7.2,height=3.2,dpi=300,bg='white')
 
-point <- contrasts[contrasts$model=='job_interaction' & contrasts$method=='HC3 normal approximation' & contrasts$contrast!='Difference of gaps Information minus Industrial',]
-point$jobclass<-c('Industrial','Information')
-p_gap <- ggplot(point,aes(jobclass,estimate,ymin=lower,ymax=upper,color=jobclass)) + geom_hline(yintercept=0,color='grey65',linetype=2) + geom_pointrange(linewidth=.7,size=.6) + scale_color_manual(values=c('#405A72','#3D8B89'),guide='none') + labs(x='Job class',y='College minus high school
-mean log wage difference',caption='Pointwise 95% HC3 intervals. Compare gaps with the interaction contrast, not overlap of intervals.') + theme_minimal(base_size=11)
-ggsave(file.path(figdir,'adjusted_college_gaps_by_jobclass.png'),p_gap,width=7.2,height=3.5,dpi=300,bg='white')
+# The report figure uses the primary model's conventional pointwise intervals.
+plot_labels <- c(
+  'Industrial',
+  'Information',
+  'Difference of gaps\nInformation minus Industrial'
+)
+point <- subset(contrasts, model == 'job_interaction' & method == 'OLS t interval')
+point$label <- factor(point$contrast, levels = rownames(focal_weights), labels = plot_labels)
+point$role <- ifelse(point$contrast == gap_of_gaps, 'Primary contrast', 'Within job class')
+p_gap <- ggplot(point, aes(x = estimate, y = label, xmin = lower, xmax = upper, color = role)) +
+  geom_vline(xintercept = 0, color = '#77828B', linetype = 'dashed', linewidth = 0.45) +
+  geom_pointrange(linewidth = 0.65, size = 0.65) +
+  scale_y_discrete(limits = rev(plot_labels)) +
+  scale_x_continuous(breaks = seq(-0.05, 0.30, by = 0.05),
+                     expand = expansion(add = 0.025)) +
+  scale_color_manual(values = c('Primary contrast' = '#963A24', 'Within job class' = '#235971'),
+                     guide = 'none') +
+  labs(title = 'Adjusted wage gaps by job class',
+       subtitle = 'College minus high school, at the same age and calendar year',
+       x = 'Difference in mean log wage', y = NULL,
+       caption = sprintf('Primary OLS model, %s records. Bars show pointwise 95%% t intervals.',
+                         format(nobs(m), big.mark = ','))) +
+  theme_minimal(base_size = 11) +
+  theme(panel.grid.major.y = element_blank(), panel.grid.minor = element_blank(),
+        axis.text.y = element_text(color = '#232D33', size = 9.5),
+        plot.title = element_text(face = 'bold'), plot.caption = element_text(hjust = 0),
+        plot.title.position = 'plot', plot.caption.position = 'plot',
+        plot.margin = margin(10, 15, 10, 10))
+ggsave(file.path(figdir, 'adjusted_college_gaps_by_jobclass.png'), p_gap,
+       width = 8.2, height = 3.15, dpi = 300, bg = 'white')
 
 # Primary-question diagnostics.
 png(file.path(figdir,'job_interaction_diagnostics.png'),width=2000,height=1500,res=180)
@@ -158,6 +236,8 @@ cat('Education/jobclass descriptive chi-square:',unname(chi$statistic),' df:',un
 cat('Minimum education by jobclass cell:',min(tab),' Minimum education by jobclass by year cell:',min(table(d$education,d$jobclass,d$year)),'\n')
 cat('Cook distance 4/n flags:',sum(cd>4/nrow(d)),' of ',nrow(d),' retained in primary model.\n')
 print(composition);print(metrics);print(tests);print(contrasts);print(sens)
+cat('Age sensitivity: four fitted profiles evaluated at the same age and calendar year.\n')
+print(job_age_contrasts);print(age_trend);print(age_support)
 cat('\nSession information\n');print(sessionInfo())
 sink()
 cat('Design review outputs written to results/figures/design_review and results/tables/design_review\n')

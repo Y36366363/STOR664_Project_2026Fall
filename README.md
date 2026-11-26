@@ -9,9 +9,9 @@ This repository contains the STOR 664 course project on education and wages usin
 
 ## Current research question
 
-Does the college-versus-high-school difference in mean log wage vary between Industrial and Information job classes among workers of comparable ages and recorded years?
+Does the college-versus-high-school difference in mean log wage vary between Industrial and Information job classes among workers of the same age in the same calendar year?
 
-Education and job class are the substantive variables. Age and recorded year are the adjustment variables. Job class is not treated as a generic control that automatically removes confounding. The data contain two broad job classes, not specific occupations.
+Education and job class are the substantive variables. The model uses a quadratic age curve and calendar-year indicators shared across all groups. Job class is not treated as a generic control that automatically removes confounding. The data contain two broad job classes, not specific occupations.
 
 ## Current plan and detailed review
 
@@ -64,13 +64,19 @@ logwage ~ education * jobclass + a + I(a^2) + factor(year)
 
 The interaction expands to the main effects plus four education-by-jobclass terms. If the college main coefficient is b and its Information interaction is d, the adjusted college-versus-high-school gap is b in Industrial and b+d in Information. The primary contrast is d, the difference between these two log wage gaps. A secondary partial F test assesses all four interactions jointly; it cannot establish the primary contrast on its own.
 
-The primary conventional t interval is accompanied by HC3 sensitivity inference. Within-class intervals are pointwise, not simultaneous. Exploration of age interactions is documented as an alternative question; it is not used to select a more significant main question. These analyses are not preregistered confirmatory tests.
+The primary conventional t interval is accompanied by HC3 sensitivity inference. The figure `results/figures/design_review/adjusted_college_gaps_by_jobclass.png` shows all three adjusted contrasts and their pointwise 95% conventional t intervals.
+
+### Age sensitivity
+
+The sensitivity model uses `education * jobclass * a + I(a^2) + factor(year)`. It allows each education and job-class combination to have a different linear age slope, with shared quadratic curvature and calendar-year indicators. Each contrast uses four fitted profiles at the same age and calendar year. The calendar-year terms cancel, so the fitted contrasts do not depend on the representative year used for calculation.
+
+The file `results/tables/design_review/education_jobclass_age_contrasts.csv` contains the three contrasts at ages 30, 40, 50, and 60 with pointwise conventional and HC3 intervals. The companion `focal_age_support.csv` gives exact-age cell counts pooled across years, and `education_jobclass_age_trend.csv` gives the change in the difference of gaps per 10-year age difference. These estimates compare workers of different ages in cross-sectional data. These analyses are not preregistered confirmatory tests.
 
 ## Current findings and limitations
 
 Data checks found 3,000 records from 2003–2009, no missing values, and `logwage = log(wage)`. All ten education-by-jobclass cells have at least 78 observations. Education composition differs by job class, but the interaction design matrix is full rank.
 
-The exploratory primary difference of gaps is about 0.031 log units, with an HC3 normal-approximation 95% interval of approximately [-0.030, 0.092]. This does not provide clear evidence of a college-versus-high-school gap difference and does not establish equality. The four-interaction overall test is sensitive to the variance assumptions. Diagnostics show tail departures and changing residual spread. HC3 does not resolve unmeasured confounding, misspecified mean structure, or unverified survey dependence.
+The exploratory primary difference of gaps is about 0.031 log units, with an HC3 normal-approximation 95% interval of approximately [-0.030, 0.092]. This does not provide clear evidence of a college-versus-high-school gap difference and does not establish equality. The four-interaction overall test is sensitive to the variance assumptions. In the age sensitivity model, the estimated difference of gaps goes from 0.041 at age 30 to 0.011 at age 60. The pointwise HC3 intervals include zero at all four ages. The estimated change per 10 years of age is −0.010 log units (95% HC3 interval [−0.065, 0.044]). Diagnostics show tail departures and changing residual spread. HC3 does not resolve unmeasured confounding, misspecified mean structure, or unverified survey dependence.
 
 The broad job categories, historical male-worker sample, unmeasured experience and background, and absent survey-design fields limit interpretation. No total or direct causal return to education is identified. Comparing models with and without job class changes the conditional comparison; it does not estimate a mediated causal proportion.
 
@@ -81,7 +87,7 @@ The broad job categories, historical male-worker sample, unmeasured experience a
 - [R formula syntax](https://stat.ethz.ch/R-manual/R-devel/library/stats/html/formula.html)
 - [HC3 covariance documentation](https://sandwich.r-forge.r-project.org/reference/vcovHC.html)
 
-The package credits Steve Miller and CPS supplementary data. Its source description refers to March 2011; recorded observation years are 2003–2009. Wage units are not specified by the package manual.
+The package credits Steve Miller and CPS supplementary data. Its source description refers to March 2011; the observed calendar years span 2003–2009. Wage units are not specified by the package manual.
 
 Bangyu Yan identified and confirmed the choice of dataset and proposed the initial ideas and analysis plan. Jialiang Yao drew on previous course projects to develop the approach, drafted the plan, and reviewed comments and revisions across its sections.
 
